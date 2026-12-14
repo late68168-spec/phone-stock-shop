@@ -20,6 +20,19 @@ let searchQuery = "";
 let db = null;
 let isFirebaseLive = false;
 
+const DEFAULT_SETTINGS = {
+  storeName: "PhoneStock Pro",
+  storeSubtitle: "ระบบเช็คสต็อคและสั่งซื้อสินค้าเรียลไทม์",
+  bgColor: "#09090b",
+  surfaceColor: "#18181b",
+  primaryColor: "#f97316",
+  textColor: "#fafafa",
+  mutedColor: "#fdba74",
+  borderColor: "#f97316",
+  adminPin: ""
+};
+let siteSettings = { ...DEFAULT_SETTINGS };
+
 // DOM Elements
 const productGrid = document.getElementById("productGrid");
 const searchInput = document.getElementById("searchInput");
@@ -68,12 +81,19 @@ function initDatabase() {
       db.ref("products").on("value", (snapshot) => {
         const data = snapshot.val();
         if (!data) {
-          // Seed initial data if empty
           db.ref("products").set(DEFAULT_PRODUCTS);
         } else {
           products = data;
           renderProducts();
           renderCart();
+        }
+      });
+
+      db.ref("settings").on("value", (snapshot) => {
+        const s = snapshot.val();
+        if (s) {
+          siteSettings = { ...DEFAULT_SETTINGS, ...s };
+          applySiteSettings();
         }
       });
       return;
@@ -86,6 +106,11 @@ function initDatabase() {
   // Fallback: LocalStorage Demo Mode
   const saved = localStorage.getItem("phone_stock_demo");
   products = saved ? JSON.parse(saved) : { ...DEFAULT_PRODUCTS };
+  const savedSettings = localStorage.getItem("phone_stock_settings");
+  if (savedSettings) {
+    siteSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) };
+  }
+  applySiteSettings();
   saveLocalProducts();
   renderProducts();
 }
@@ -135,13 +160,21 @@ function renderProducts() {
         <button class="btn btn-sm btn-outline" onclick="adjustStock('${id}', -1)">-1</button>
         <button class="btn btn-sm btn-outline" onclick="adjustStock('${id}', 1)">+1</button>
         <button class="btn btn-sm btn-outline" onclick="adjustStock('${id}', 5)">+5</button>
+        <label class="btn btn-sm btn-outline" style="cursor:pointer;" title="เปลี่ยนรูปสินค้า">
+          📷
+          <input type="file" accept="image/*" hidden onchange="changeProductImage('${id}', this)" />
+        </label>
         <button class="btn btn-sm btn-danger" style="margin-left:auto" onclick="deleteProduct('${id}')">ลบ</button>
       </div>`
       : "";
 
+    const mediaHtml = item.image
+      ? `<img src="${item.image}" alt="${escapeHtml(item.model)}" class="product-img" />`
+      : getPhoneCartoonSvg(item.brand);
+
     card.innerHTML = `
       <div>
-        <div class="phone-art">${getPhoneCartoonSvg(item.brand)}</div>
+        <div class="phone-art">${mediaHtml}</div>
         <div class="product-brand">${escapeHtml(item.brand)}</div>
         <h3 class="product-title">${escapeHtml(item.model)}</h3>
         <p class="product-spec">${escapeHtml(item.spec)}</p>
@@ -395,7 +428,8 @@ function bindEvents() {
   closePinModal.addEventListener("click", () => pinModal.classList.add("hidden"));
 
   confirmPinBtn.addEventListener("click", () => {
-    if (adminPinInput.value === APP_CONFIG.ADMIN_PIN) {
+    const activePin = siteSettings.adminPin || APP_CONFIG.ADMIN_PIN;
+    if (adminPinInput.value === activePin) {
       isAdmin = true;
       pinModal.classList.add("hidden");
       adminPanel.classList.remove("hidden");
@@ -406,14 +440,21 @@ function bindEvents() {
     }
   });
 
-  addProductForm.addEventListener("submit", (e) => {
+  addProductForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const fileInput = document.getElementById("newImage");
+    let imageData = "";
+    if (fileInput && fileInput.files && fileInput.files[0]) {
+      imageData = await compressImage(fileInput.files[0]);
+    }
+
     const newItem = {
       brand: document.getElementById("newBrand").value.trim(),
       model: document.getElementById("newModel").value.trim(),
       spec: document.getElementById("newSpec").value.trim(),
       price: Number(document.getElementById("newPrice").value),
-      stock: Number(document.getElementById("newStock").value)
+      stock: Number(document.getElementById("newStock").value),
+      image: imageData
     };
 
     if (isFirebaseLive) {
@@ -436,6 +477,117 @@ function bindEvents() {
 
   closeCartModal.addEventListener("click", () => cartModal.classList.add("hidden"));
   submitOrderBtn.addEventListener("click", submitOrder);
+
+  // Settings Modal
+  const settingsModal = document.getElementById("settingsModal");
+  const openSettingsBtn = document.getElementById("openSettingsBtn");
+  const closeSettingsModal = document.getElementById("closeSettingsModal");
+  const saveSettingsBtn = document.getElementById("saveSettingsBtn");
+  const resetSettingsBtn = document.getElementById("resetSettingsBtn");
+
+  if (openSettingsBtn) {
+    openSettingsBtn.addEventListener("click", () => {
+      document.getElementById("setStoreName").value = siteSettings.storeName;
+      document.getElementById("setStoreSubtitle").value = siteSettings.storeSubtitle;
+      document.getElementById("setBgColor").value = siteSettings.bgColor;
+      document.getElementById("setSurfaceColor").value = siteSettings.surfaceColor;
+      document.getElementById("setPrimaryColor").value = siteSettings.primaryColor;
+      document.getElementById("setTextColor").value = siteSettings.textColor;
+      document.getElementById("setMutedColor").value = siteSettings.mutedColor;
+      document.getElementById("setBorderColor").value = siteSettings.borderColor;
+      document.getElementById("setAdminPin").value = "";
+      settingsModal.classList.remove("hidden");
+    });
+  }
+  if (closeSettingsModal) {
+    closeSettingsModal.addEventListener("click", () => settingsModal.classList.add("hidden"));
+  }
+  if (saveSettingsBtn) {
+    saveSettingsBtn.addEventListener("click", () => {
+      const newPin = document.getElementById("setAdminPin").value.trim();
+      siteSettings = {
+        storeName: document.getElementById("setStoreName").value.trim() || DEFAULT_SETTINGS.storeName,
+        storeSubtitle: document.getElementById("setStoreSubtitle").value.trim() || DEFAULT_SETTINGS.storeSubtitle,
+        bgColor: document.getElementById("setBgColor").value,
+        surfaceColor: document.getElementById("setSurfaceColor").value,
+        primaryColor: document.getElementById("setPrimaryColor").value,
+        textColor: document.getElementById("setTextColor").value,
+        mutedColor: document.getElementById("setMutedColor").value,
+        borderColor: document.getElementById("setBorderColor").value,
+        adminPin: newPin || siteSettings.adminPin || ""
+      };
+      applySiteSettings();
+      if (isFirebaseLive) {
+        db.ref("settings").set(siteSettings);
+      } else {
+        localStorage.setItem("phone_stock_settings", JSON.stringify(siteSettings));
+      }
+      settingsModal.classList.add("hidden");
+      showToast("💾 บันทึกการตั้งค่าเว็บเรียบร้อยแล้ว");
+    });
+  }
+  if (resetSettingsBtn) {
+    resetSettingsBtn.addEventListener("click", () => {
+      siteSettings = { ...DEFAULT_SETTINGS, adminPin: siteSettings.adminPin };
+      applySiteSettings();
+      if (isFirebaseLive) {
+        db.ref("settings").set(siteSettings);
+      } else {
+        localStorage.setItem("phone_stock_settings", JSON.stringify(siteSettings));
+      }
+      settingsModal.classList.add("hidden");
+      showToast("รีเซ็ตสีเป็นค่าเริ่มต้นแล้ว");
+    });
+  }
+}
+
+function applySiteSettings() {
+  const root = document.documentElement;
+  root.style.setProperty("--bg", siteSettings.bgColor);
+  root.style.setProperty("--surface", siteSettings.surfaceColor);
+  root.style.setProperty("--primary", siteSettings.primaryColor);
+  root.style.setProperty("--text", siteSettings.textColor);
+  root.style.setProperty("--text-muted", siteSettings.mutedColor);
+  root.style.setProperty("--border", siteSettings.borderColor);
+
+  const titleEl = document.querySelector(".brand h1");
+  const subEl = document.querySelector(".brand .subtitle");
+  if (titleEl) titleEl.textContent = siteSettings.storeName;
+  if (subEl) subEl.textContent = siteSettings.storeSubtitle;
+}
+
+window.changeProductImage = async function (id, inputEl) {
+  if (!inputEl.files || !inputEl.files[0]) return;
+  const imageData = await compressImage(inputEl.files[0]);
+  if (isFirebaseLive) {
+    db.ref(`products/${id}/image`).set(imageData);
+  } else {
+    products[id].image = imageData;
+    saveLocalProducts();
+    renderProducts();
+  }
+  showToast("📷 อัปเดตรูปภาพสินค้าเรียบร้อยแล้ว");
+};
+
+function compressImage(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxW = 400;
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.75));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 // Helpers
