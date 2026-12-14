@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบสต็อค & สั่งซื้อโทรศัพท์ (Real-Time)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-icon">📱</span>
+        <div>
+          <h1>PhoneStock Pro</h1>
+          <p class="subtitle">ระบบเช็คสต็อคและสั่งซื้อสินค้าเรียลไทม์</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="connectionStatus" class="status-badge status-demo" title="สถานะการเชื่อมต่อฐานข้อมูล">
+          ● โหมดทดลอง (Local)
+        </span>
+        <button id="toggleAdminBtn" class="btn btn-outline">
+          🔐 จัดการสต็อค (Admin)
+        </button>
+        <button id="cartBtn" class="btn btn-primary">
+          🛒 ตะกร้าสั่งซื้อ <span id="cartCount" class="badge">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="container main-content">
+    <!-- Filter & Search Bar -->
+    <section class="toolbar">
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="🔍 ค้นหารุ่นโทรศัพท์, ความจุ, สี..." />
+      </div>
+      <div class="brand-filters" id="brandFilters">
+        <button class="filter-btn active" data-brand="ALL">ทั้งหมด</button>
+        <button class="filter-btn" data-brand="Apple">Apple</button>
+        <button class="filter-btn" data-brand="Samsung">Samsung</button>
+        <button class="filter-btn" data-brand="Xiaomi">Xiaomi</button>
+        <button class="filter-btn" data-brand="OPPO">OPPO</button>
+        <button class="filter-btn" data-brand="Vivo">Vivo</button>
+      </div>
+    </section>
+
+    <!-- Admin Panel (Hidden by default) -->
+    <section id="adminPanel" class="admin-panel hidden">
+      <div class="admin-header">
+        <h2>🛠️ แผงควบคุมสต็อค (Admin)</h2>
+        <button id="closeAdminBtn" class="btn btn-sm btn-outline">ปิดแผงควบคุม</button>
+      </div>
+
+      <form id="addProductForm" class="add-product-form">
+        <input type="text" id="newBrand" placeholder="ยี่ห้อ (เช่น Apple)" required />
+        <input type="text" id="newModel" placeholder="รุ่น (เช่น iPhone 16 Pro Max)" required />
+        <input type="text" id="newSpec" placeholder="ความจุ / สี (เช่น 256GB สีไทเทเนียม)" required />
+        <input type="number" id="newPrice" placeholder="ราคา (บาท)" min="0" required />
+        <input type="number" id="newStock" placeholder="จำนวนสต็อค" min="0" required />
+        <button type="submit" class="btn btn-success">➕ เพิ่มสินค้า</button>
+      </form>
+    </section>
+
+    <!-- Product Grid -->
+    <section id="productGrid" class="product-grid">
+      <!-- Products rendered by JS -->
+    </section>
+  </main>
+
+  <!-- Cart / Order Modal -->
+  <div id="cartModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>🛒 สรุปรายการสั่งซื้อ</h2>
+        <button id="closeCartModal" class="close-btn">&times;</button>
+      </div>
+      <div id="cartItems" class="cart-items">
+        <!-- Cart items rendered by JS -->
+      </div>
+      <div class="cart-summary">
+        <div class="total-row">
+          <span>ยอดรวมทั้งหมด:</span>
+          <strong id="cartTotal">฿0</strong>
+        </div>
+        <div class="form-group">
+          <label for="staffName">ชื่อผู้สั่ง / พนักงาน *</label>
+          <input type="text" id="staffName" placeholder="ระบุชื่อของคุณ..." required />
+        </div>
+        <div class="form-group">
+          <label for="orderNote">หมายเหตุ (ถ้ามี)</label>
+          <input type="text" id="orderNote" placeholder="เช่น ลูกค้าหน้าร้านรอรับ / ส่งด่วน" />
+        </div>
+        <button id="submitOrderBtn" class="btn btn-primary btn-block">
+          🚀 ยืนยันสั่งซื้อ & แจ้งเตือน Telegram
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin PIN Modal -->
+  <div id="pinModal" class="modal hidden">
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h2>🔐 เข้าสู่ระบบ Admin</h2>
+        <button id="closePinModal" class="close-btn">&times;</button>
+      </div>
+      <div class="form-group">
+        <label for="adminPinInput">กรุณาใส่รหัส PIN (ค่าเริ่มต้น: 1234)</label>
+        <input type="password" id="adminPinInput" placeholder="••••" maxlength="10" />
+      </div>
+      <button id="confirmPinBtn" class="btn btn-primary btn-block">ยืนยัน</button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Firebase SDK (Compat v10 for simple static HTML usage) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
