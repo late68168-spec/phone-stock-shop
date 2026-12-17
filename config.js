@@ -4,7 +4,7 @@
 
 const APP_CONFIG = {
   // รหัส PIN สำหรับเข้าหน้าจัดการสต็อค (Admin)
-  ADMIN_PIN: "1234",
+  ADMIN_PIN: "8378",
 
   // 1. ตั้งค่า Telegram Bot (สร้างบอทได้ที่ @BotFather ใน Telegram)
   TELEGRAM_BOT_TOKEN: "8649625978:AAH0wLJGMFYttdAg3M3fDvYs8VT3AiUL-C0",

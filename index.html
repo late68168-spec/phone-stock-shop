@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ระบบสต็อค & สั่งซื้อโทรศัพท์ (Real-Time)</title>
+  <title>Banana Lotus Prakhonchai — ระบบสต็อค & สั่งซื้อโทรศัพท์ (Real-Time)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
@@ -16,7 +16,7 @@
       <div class="brand">
         <span class="brand-icon">📱</span>
         <div>
-          <h1>PhoneStock Pro</h1>
+          <h1>Banana Lotus Prakhonchai</h1>
           <p class="subtitle">ระบบเช็คสต็อคและสั่งซื้อสินค้าเรียลไทม์</p>
         </div>
       </div>
@@ -49,6 +49,11 @@
         <button class="filter-btn" data-brand="Xiaomi">Xiaomi</button>
         <button class="filter-btn" data-brand="OPPO">OPPO</button>
         <button class="filter-btn" data-brand="Vivo">Vivo</button>
+        <button class="filter-btn" data-brand="Tecno">Tecno</button>
+        <button class="filter-btn" data-brand="Infinix">Infinix</button>
+        <button class="filter-btn" data-brand="Nubia">Nubia</button>
+        <button class="filter-btn" data-brand="Realme">Realme</button>
+        <button class="filter-btn" data-brand="Alldocube">Alldocube</button>
       </div>
     </section>
 
@@ -57,13 +62,20 @@
       <div class="admin-header">
         <h2>🛠️ แผงควบคุมสต็อค (Admin)</h2>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="openHistoryBtn" class="btn btn-sm btn-outline">📜 ประวัติการขาย</button>
           <button id="openSettingsBtn" class="btn btn-sm btn-primary">⚙️ ตั้งค่า & ตกแต่งเว็บ</button>
           <button id="closeAdminBtn" class="btn btn-sm btn-outline">ปิดแผงควบคุม</button>
         </div>
       </div>
 
+      <form id="addCategoryForm" class="add-product-form" style="margin-bottom: 12px;">
+        <input type="text" id="newCategoryName" placeholder="เพิ่มหมวดหมู่/แบรนด์ใหม่ (เช่น Honor, Nothing)" required />
+        <button type="submit" class="btn btn-primary">➕ เพิ่มหมวดหมู่</button>
+      </form>
+
       <form id="addProductForm" class="add-product-form">
-        <input type="text" id="newBrand" placeholder="ยี่ห้อ (เช่น Apple)" required />
+        <input type="text" id="newBrand" list="brandSuggestions" placeholder="ยี่ห้อ (เช่น Apple, Tecno)" required />
+        <datalist id="brandSuggestions"></datalist>
         <input type="text" id="newModel" placeholder="รุ่น (เช่น iPhone 16 Pro Max)" required />
         <input type="text" id="newSpec" placeholder="ความจุ / สี (เช่น 256GB สีไทเทเนียม)" required />
         <input type="number" id="newPrice" placeholder="ราคา (บาท)" min="0" required />
@@ -136,7 +148,7 @@
       </div>
       <div class="form-group">
         <label for="setStoreName">ชื่อร้าน</label>
-        <input type="text" id="setStoreName" placeholder="PhoneStock Pro" />
+        <input type="text" id="setStoreName" placeholder="Banana Lotus Prakhonchai" />
       </div>
       <div class="form-group">
         <label for="setStoreSubtitle">คำอธิบายร้าน</label>
@@ -175,6 +187,20 @@
       <div style="display:flex; gap:10px; margin-top:14px;">
         <button id="saveSettingsBtn" class="btn btn-primary" style="flex:1;">💾 บันทึกการตั้งค่า</button>
         <button id="resetSettingsBtn" class="btn btn-outline">รีเซ็ตสี</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sales History Modal -->
+  <div id="salesHistoryModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>📜 ประวัติการขายย้อนหลัง</h2>
+        <button id="closeHistoryModal" class="close-btn">&times;</button>
+      </div>
+      <div id="salesHistorySummary" style="margin-bottom:12px; font-weight:600;"></div>
+      <div id="salesHistoryList" class="cart-items" style="max-height: 400px; overflow-y: auto;">
+        <!-- Sales history rendered by JS -->
       </div>
     </div>
   </div>

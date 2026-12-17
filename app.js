@@ -12,7 +12,14 @@ const DEFAULT_PRODUCTS = {
   p7: { brand: "Vivo", model: "V40 5G", spec: "256GB Stellar Silver", price: 15999, stock: 6 }
 };
 
+const DEFAULT_CATEGORIES = [
+  "Apple", "Samsung", "Xiaomi", "OPPO", "Vivo",
+  "Tecno", "Infinix", "Nubia", "Realme", "Alldocube"
+];
+
 let products = {};
+let categories = [...DEFAULT_CATEGORIES];
+let salesHistory = [];
 let cart = {}; // { productId: quantity }
 let isAdmin = false;
 let currentBrand = "ALL";
@@ -21,7 +28,7 @@ let db = null;
 let isFirebaseLive = false;
 
 const DEFAULT_SETTINGS = {
-  storeName: "PhoneStock Pro",
+  storeName: "Banana Lotus Prakhonchai",
   storeSubtitle: "ระบบเช็คสต็อคและสั่งซื้อสินค้าเรียลไทม์",
   bgColor: "#09090b",
   surfaceColor: "#18181b",
@@ -96,6 +103,26 @@ function initDatabase() {
           applySiteSettings();
         }
       });
+
+      db.ref("categories").on("value", (snapshot) => {
+        const data = snapshot.val();
+        if (!data) {
+          db.ref("categories").set(DEFAULT_CATEGORIES);
+        } else {
+          categories = Array.isArray(data) ? data : Object.values(data);
+          renderCategories();
+        }
+      });
+
+      db.ref("salesHistory").on("value", (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+          salesHistory = Object.entries(data).map(([id, val]) => ({ id, ...val }));
+        } else {
+          salesHistory = [];
+        }
+        renderSalesHistory();
+      });
       return;
     } catch (err) {
       console.error("Firebase init error:", err);
@@ -104,15 +131,31 @@ function initDatabase() {
   }
 
   // Fallback: LocalStorage Demo Mode
-  const saved = localStorage.getItem("phone_stock_demo");
-  products = saved ? JSON.parse(saved) : { ...DEFAULT_PRODUCTS };
-  const savedSettings = localStorage.getItem("phone_stock_settings");
-  if (savedSettings) {
-    siteSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) };
-  }
-  applySiteSettings();
+  const loadLocalAll = () => {
+    const saved = localStorage.getItem("phone_stock_demo");
+    products = saved ? JSON.parse(saved) : { ...DEFAULT_PRODUCTS };
+    const savedCats = localStorage.getItem("phone_stock_categories");
+    categories = savedCats ? JSON.parse(savedCats) : [...DEFAULT_CATEGORIES];
+    const savedSales = localStorage.getItem("phone_stock_sales");
+    salesHistory = savedSales ? JSON.parse(savedSales) : [];
+    const savedSettings = localStorage.getItem("phone_stock_settings");
+    if (savedSettings) {
+      siteSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) };
+    }
+    applySiteSettings();
+    renderCategories();
+    renderProducts();
+    renderSalesHistory();
+  };
+
+  loadLocalAll();
   saveLocalProducts();
-  renderProducts();
+
+  window.addEventListener("storage", (e) => {
+    if (["phone_stock_demo", "phone_stock_categories", "phone_stock_sales", "phone_stock_settings"].includes(e.key)) {
+      loadLocalAll();
+    }
+  });
 }
 
 function saveLocalProducts() {
@@ -341,6 +384,32 @@ async function submitOrder() {
 
   const note = orderNoteInput.value.trim();
   const timeStr = new Date().toLocaleString("th-TH");
+  const saleRecord = {
+    timestamp: Date.now(),
+    timeStr,
+    staffName,
+    note,
+    total: totalAmount,
+    items: entries.map(([id, qty]) => {
+      const item = products[id];
+      return {
+        brand: item.brand,
+        model: item.model,
+        spec: item.spec,
+        price: item.price,
+        qty
+      };
+    })
+  };
+
+  if (isFirebaseLive) {
+    db.ref("salesHistory").push(saleRecord);
+  } else {
+    salesHistory.push({ id: "sale_" + Date.now(), ...saleRecord });
+    localStorage.setItem("phone_stock_sales", JSON.stringify(salesHistory));
+    renderSalesHistory();
+  }
+
   const message =
     `📱 <b>มีรายการสั่งซื้อ / เบิกสินค้าใหม่!</b>\n` +
     `👤 <b>ผู้สั่ง:</b> ${escapeHtml(staffName)}\n` +
@@ -476,6 +545,31 @@ function bindEvents() {
   });
 
   closeCartModal.addEventListener("click", () => cartModal.classList.add("hidden"));
+  const openHistoryBtn = document.getElementById("openHistoryBtn");
+  const closeHistoryModal = document.getElementById("closeHistoryModal");
+  const salesHistoryModal = document.getElementById("salesHistoryModal");
+  const addCategoryForm = document.getElementById("addCategoryForm");
+  const newCategoryNameInput = document.getElementById("newCategoryName");
+
+  if (openHistoryBtn && salesHistoryModal) {
+    openHistoryBtn.addEventListener("click", () => {
+      renderSalesHistory();
+      salesHistoryModal.classList.remove("hidden");
+    });
+  }
+  if (closeHistoryModal && salesHistoryModal) {
+    closeHistoryModal.addEventListener("click", () => salesHistoryModal.classList.add("hidden"));
+  }
+  if (addCategoryForm) {
+    addCategoryForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const cat = newCategoryNameInput.value.trim();
+      if (!cat) return;
+      addCategory(cat);
+      newCategoryNameInput.value = "";
+    });
+  }
+
   submitOrderBtn.addEventListener("click", submitOrder);
 
   // Settings Modal
@@ -634,6 +728,80 @@ function escapeHtml(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function renderCategories() {
+  if (!brandFilters) return;
+  const allBrands = new Set(categories);
+  Object.values(products).forEach((p) => {
+    if (p && p.brand) allBrands.add(p.brand);
+  });
+
+  const sortedBrands = Array.from(allBrands);
+  brandFilters.innerHTML = `<button class="filter-btn ${currentBrand === "ALL" ? "active" : ""}" data-brand="ALL">ทั้งหมด</button>` +
+    sortedBrands.map((b) => `<button class="filter-btn ${currentBrand === b ? "active" : ""}" data-brand="${escapeHtml(b)}">${escapeHtml(b)}</button>`).join("");
+
+  brandFilters.querySelectorAll(".filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      brandFilters.querySelectorAll(".filter-btn").forEach((el) => el.classList.remove("active"));
+      btn.classList.add("active");
+      currentBrand = btn.dataset.brand;
+      renderProducts();
+    });
+  });
+
+  const datalist = document.getElementById("brandSuggestions");
+  if (datalist) {
+    datalist.innerHTML = sortedBrands.map((b) => `<option value="${escapeHtml(b)}"></option>`).join("");
+  }
+}
+
+function addCategory(name) {
+  const exists = categories.some((c) => c.toLowerCase() === name.toLowerCase());
+  if (exists) {
+    showToast(`มีหมวดหมู่ "${name}" อยู่แล้ว`, true);
+    return;
+  }
+  categories.push(name);
+  if (isFirebaseLive) {
+    db.ref("categories").set(categories);
+  } else {
+    localStorage.setItem("phone_stock_categories", JSON.stringify(categories));
+    renderCategories();
+  }
+  showToast(`✅ เพิ่มหมวดหมู่ "${name}" แล้ว`);
+}
+
+function renderSalesHistory() {
+  const listEl = document.getElementById("salesHistoryList");
+  const summaryEl = document.getElementById("salesHistorySummary");
+  if (!listEl || !summaryEl) return;
+
+  const sorted = [...salesHistory].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  const grandTotal = sorted.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+  summaryEl.textContent = `ยอดขายรวมทั้งหมด: ฿${grandTotal.toLocaleString()} (${sorted.length} รายการ)`;
+
+  if (sorted.length === 0) {
+    listEl.innerHTML = `<p style="text-align:center; opacity:0.7; padding:20px;">ยังไม่มีประวัติการขาย</p>`;
+    return;
+  }
+
+  listEl.innerHTML = sorted.map((s) => {
+    const itemsHtml = (s.items || []).map((it) =>
+      `<div>• ${escapeHtml(it.brand)} ${escapeHtml(it.model)} (${escapeHtml(it.spec)}) x ${it.qty} = ฿${(it.price * it.qty).toLocaleString()}</div>`
+    ).join("");
+    return `
+      <div class="cart-item" style="flex-direction:column; align-items:flex-start; gap:6px;">
+        <div style="display:flex; justify-content:space-between; width:100%; font-weight:600;">
+          <span>👤 ${escapeHtml(s.staffName || "-")}</span>
+          <span>฿${(Number(s.total) || 0).toLocaleString()}</span>
+        </div>
+        <div style="font-size:0.82rem; opacity:0.75;">🕒 ${escapeHtml(s.timeStr || "")}</div>
+        <div style="font-size:0.9rem; width:100%;">${itemsHtml}</div>
+        ${s.note ? `<div style="font-size:0.82rem; opacity:0.8;">📝 ${escapeHtml(s.note)}</div>` : ""}
+      </div>
+    `;
+  }).join("");
 }
 
 init();
